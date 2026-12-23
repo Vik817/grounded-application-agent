@@ -1,6 +1,9 @@
-"""Compare your blind labels (labels.csv) against the judge (judge_key.csv).
+"""Compare your blind labels (labels.csv) against a judge key.
 
-Prints the summary and writes a disagreement review to results/:
+    python eval/score.py                    # v1 judge: judge_key.csv
+    python eval/score.py judge_key_v2.csv   # v2 judge
+
+Prints the summary and writes a disagreement review to results/ (suffixed per judge, e.g. _v2):
   eval_report.md      readable report: metrics, then every disagreement with the judge's evidence
   disagreements.csv   same disagreements as a sheet, with a who_was_right column for you to fill in
 """
@@ -11,6 +14,8 @@ from pathlib import Path
 EVAL = Path(__file__).resolve().parent
 RESULTS = EVAL.parent / "results"
 VALID = {"supported", "overstated", "unsupported"}
+KEY = sys.argv[1] if len(sys.argv) > 1 else "judge_key.csv"
+SUFFIX = KEY.removesuffix(".csv").removeprefix("judge_key")   # "" for v1, "_v2" for judge_key_v2.csv
 
 
 def read(name):
@@ -19,11 +24,12 @@ def read(name):
 
 
 mine = {r["id"]: r["my_label"].strip().lower() for r in read("labels.csv") if r["my_label"].strip()}
-judge = {r["id"]: r["judge_label"].strip().lower() for r in read("judge_key.csv")}
+key_rows = read(KEY)
+judge = {r["id"]: r["judge_label"].strip().lower() for r in key_rows}
 
 # Catch typos ("suported") and judge labels outside the three categories before scoring
 problems = [f"  {i}: my_label {v!r}" for i, v in mine.items() if v not in VALID]
-problems += [f"  {i}: not in judge_key.csv" for i in mine if i not in judge]
+problems += [f"  {i}: not in {KEY}" for i in mine if i not in judge]
 problems += [f"  {i}: judge_label {judge[i]!r}" for i in mine if i in judge and judge[i] not in VALID]
 if problems:
     sys.exit("Fix these before scoring:\n" + "\n".join(problems))
@@ -49,10 +55,14 @@ for (j, m), c in confusion:
 # ---- Disagreement review -------------------------------------------------
 
 labels = {r["id"]: r for r in read("labels.csv")}
-evidence = {}
-for f in sorted(RESULTS.glob("*.json")):
-    for k, c in enumerate(json.loads(f.read_text())["verdict"]["claims"]):
-        evidence[f"{f.stem}-{k:02d}"] = c.get("evidence", "").strip()
+# A key with its own judge_reason column (v2) explains its own calls; v1's evidence lives in results/*.json
+if key_rows and "judge_reason" in key_rows[0]:
+    evidence = {r["id"]: r["judge_reason"].strip() for r in key_rows}
+else:
+    evidence = {}
+    for f in sorted(RESULTS.glob("*.json")):
+        for k, c in enumerate(json.loads(f.read_text())["verdict"]["claims"]):
+            evidence[f"{f.stem}-{k:02d}"] = c.get("evidence", "").strip()
 
 
 def kind(i):
@@ -67,7 +77,8 @@ ORDER = ["judge passed a claim you flagged", "judge flagged a claim you passed",
 disagree = sorted((i for i in ids if mine[i] != judge[i]), key=lambda i: (ORDER.index(kind(i)), i))
 
 # Keep any who_was_right calls you've already made when the report is regenerated
-csv_path = RESULTS / "disagreements.csv"
+csv_path = RESULTS / f"disagreements{SUFFIX}.csv"
+report_path = RESULTS / f"eval_report{SUFFIX}.md"
 prior = {}
 if csv_path.exists():
     with open(csv_path, newline="", encoding="utf-8-sig") as fh:
@@ -88,7 +99,7 @@ def quote(text):
 
 
 md = [
-    "# Judge evaluation report", "",
+    f"# Judge evaluation report ({KEY})", "",
     "| Metric | Value |", "|---|---|",
     f"| Claims labeled | {n} of {len(judge)} |",
     f"| Judge agreement | {agree}/{n} = {agree/n:.0%} |",
@@ -111,8 +122,8 @@ for i in disagree:
         f"- **Judge:** `{judge[i]}`", "",
         "**Judge's evidence:**", "", quote(evidence.get(i)), "",
     ]
-(RESULTS / "eval_report.md").write_text("\n".join(md))
+report_path.write_text("\n".join(md))
 
 print(f"\n{len(disagree)} disagreements written to:")
-print(f"  {RESULTS / 'eval_report.md'}")
+print(f"  {report_path}")
 print(f"  {csv_path}")

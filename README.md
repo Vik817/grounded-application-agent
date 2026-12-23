@@ -46,3 +46,20 @@ the same saved bullets to measure the change in agreement.
   change); source tags on bullets so the verifier checks one entry, not the whole
   inventory; judge kept on a single model (no fallback) so scores stay comparable.
 - ⚠️ Pending: v2 verifier rubric → re-score on the same bullets (fills X → Y).
+
+
+### Judge iterations (same 21 claims, same model, frozen inventory)
+
+| Version | Bad claims caught | False alarms | Agreement |
+|---|---|---|---|
+| v1 (baseline) | 5 of 9 | 0 of 12 | 17/21 |
+| v2 (overstatement rubric) | 7 of 9 | 5 of 12 | 13/21 |
+| v2.1 (+ citation rule aligned with labeling guide) | 5 of 9 | 0 of 12 | 16/21 |
+
+A stricter rubric raised the catch rate but added false alarms. A small wording fix
+then moved the whole judge back toward leniency. Each version was run once, so
+run-to-run variance is unmeasured, and some of these differences may be noise.
+Rubric examples were kept out of the test set.
+
+**Next steps (not done):** repeated runs per version, a held-out posting,
+then improve the writer (v3) and measure it with the chosen judge.
